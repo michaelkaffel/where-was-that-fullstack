@@ -10,7 +10,7 @@ In the redesign, the real API (Hono on Workers) replaces this proxy on the same 
 
 ## Develop and deploy
 
-Requires Node 22.19+ (wrangler's minimum).
+Requires Node 22.19+ (wrangler's minimum); `.nvmrc` pins 24, so run `nvm use` first.
 
 ```sh
 npm install
