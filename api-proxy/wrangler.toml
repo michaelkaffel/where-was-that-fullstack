@@ -1,0 +1,8 @@
+name = "where-was-that-api-proxy"
+main = "src/index.js"
+compatibility_date = "2026-12-01"
+
+# Creates the DNS record and certificate for api.where-was-that.com on deploy.
+routes = [
+  { pattern = "api.where-was-that.com", custom_domain = true }
+]
