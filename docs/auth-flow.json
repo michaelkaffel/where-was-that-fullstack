@@ -1,7 +1,7 @@
 {
   "project": "Where Was That API",
   "type": "authentication-flow",
-  "lastUpdated": "2026-09-14",
+  "lastUpdated": "2026-12-14",
 
   "authenticationMethods": [
     "JWT",
@@ -68,6 +68,7 @@
       ],
       "platformNotes": [
         "Requires an absolute callbackURL via the GOOGLE_CALLBACK_URL env var, because of the Cloud Functions path prefix",
+        "Since 2026-12-14 the callback is https://api.where-was-that.com/users/auth/google/callback (through the api-proxy Cloudflare Worker). The old cloudfunctions.net callback stays in the OAuth client's authorized redirect URIs until the new one is verified in production, then gets removed",
         "Requires middleware to parse req.query from req.url, since req.query otherwise arrives undefined on Cloud Functions"
       ]
     }

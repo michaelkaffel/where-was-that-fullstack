@@ -1,7 +1,7 @@
 {
   "project": "Where Was That API",
   "type": "architecture-map",
-  "lastUpdated": "2026-09-14",
+  "lastUpdated": "2026-12-14",
 
   "stack": {
     "runtime": "Node.js 22",
@@ -28,7 +28,8 @@
   "serverStructure": {
     "root": {
       "client": "React frontend",
-      "server": "Express backend"
+      "server": "Express backend",
+      "api-proxy": "Cloudflare Worker serving api.where-was-that.com; forwards every request to the Cloud Function (added 2026-12-14, deployed manually with wrangler)"
     },
     "server": {
       "app.js": "Main Express configuration",
@@ -227,7 +228,8 @@
   },
 
   "requestLifecycle": [
-    "Client sends request",
+    "Client sends request to https://api.where-was-that.com",
+    "api-proxy Worker forwards it unchanged to the Cloud Function",
     "CORS middleware runs",
     "JWT verifyUser middleware runs",
     "Route handler executes",

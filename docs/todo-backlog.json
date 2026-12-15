@@ -1,6 +1,6 @@
 {
   "project": "Where Was That API",
-  "lastUpdated": "2026-09-14",
+  "lastUpdated": "2026-12-14",
   "tasks": [
     {
       "id": "multer-upload-improvements",
@@ -152,6 +152,27 @@
       "notes": "Found during 2026-09-14 docs review. Low priority — not a security issue (server-side stdout in Cloud Logging), just noise/cost."
     },
     {
+      "id": "api-proxy-post-merge",
+      "priority": "high",
+      "title": "Verify the api.where-was-that.com proxy in production (PR #44)",
+      "goal": "Confirm the move off the flagged cloudfunctions.net hostname works end to end, then retire the old callback.",
+      "description": "Google Safe Browsing flagged the Cloud Functions URL as phishing (2026-12-14), blocking Google login. The api-proxy Cloudflare Worker now serves the API at api.where-was-that.com. Worker deployed, new OAuth redirect URI added, REACT_APP_API_URL and GOOGLE_CALLBACK_URL secrets updated before merge.",
+      "steps": [
+        "Merge PR #44 and confirm the deploy picked up the new secrets (frontend calls api.where-was-that.com)",
+        "Test Google login and local login on where-was-that.com",
+        "Create a place with an image upload (multipart through the proxy)",
+        "After a few stable days, remove the old cloudfunctions.net callback from the Google OAuth client's authorized redirect URIs"
+      ]
+    },
+    {
+      "id": "api-proxy-ci-deploy",
+      "priority": "low",
+      "title": "Deploy the api-proxy Worker from CI",
+      "goal": "Stop relying on a manual wrangler deploy.",
+      "description": "api-proxy/ is deployed manually (npm run deploy, Node 24 via .nvmrc). Add a deploy job using a scoped Cloudflare API token secret and the pinned wrangler version, called directly (same lesson as firebase-tools).",
+      "notes": "Low priority: the Worker rarely changes, and the redesign replaces it with the real Hono API on the same hostname."
+    },
+    {
       "id": "backend-api-hardening",
       "priority": "future",
       "title": "Backend API hardening",
@@ -228,6 +249,7 @@
     "CI/CD hardening: PR-gating branch protection, backend smoke test step, deploy-frontend/deploy-backend as independent parallel jobs, Firebase pinned to firebase-tools@13.29.1 via direct npx call",
     "Onboarding carousel on HomePage for logged-out users (five slides, custom nav, Bootstrap indicators fixed via flexbox ordering)",
     "contact@where-was-that.com email routing via Cloudflare → Gmail forwarding",
+    "API served from api.where-was-that.com via the api-proxy Cloudflare Worker, after Google Safe Browsing flagged the cloudfunctions.net URL as phishing (2026-12-14, PR #44)",
     "Restricted GET /users/:userId to admins — previously any authenticated user could fetch any other user's full profile (email, admin flag, googleId, hasPassword) by id with no ownership or admin check; no client code called the route (fixed 2026-09-14)"
   ]
 }

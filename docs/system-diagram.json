@@ -1,7 +1,7 @@
 {
   "project": "Where Was That",
   "type": "system-diagram",
-  "lastUpdated": "2026-09-14",
+  "lastUpdated": "2026-12-14",
 
   "nodes": [
     {
@@ -9,6 +9,12 @@
       "label": "React Frontend",
       "type": "client",
       "description": "User interface. Stores JWT in localStorage and communicates with Express API."
+    },
+    {
+      "id": "api_proxy",
+      "label": "API Proxy (Cloudflare Worker)",
+      "type": "edge",
+      "description": "api-proxy Worker on api.where-was-that.com, added 2026-12-14. Forwards every request unchanged to the Cloud Function so the browser never sees the cloudfunctions.net hostname, which Google Safe Browsing flagged as phishing. Deployed manually with wrangler, not by CI."
     },
     {
       "id": "express_api",
@@ -64,9 +70,16 @@
 
     {
       "from": "react_client",
-      "to": "express_api",
+      "to": "api_proxy",
       "type": "api_request",
-      "description": "React sends REST API requests to Express."
+      "description": "React sends REST API requests to https://api.where-was-that.com (REACT_APP_API_URL)."
+    },
+
+    {
+      "from": "api_proxy",
+      "to": "express_api",
+      "type": "proxy",
+      "description": "The Worker forwards each request unchanged (path, query, method, headers, body) to the Cloud Function URL and returns its response, including OAuth 302 redirects (redirect: 'manual')."
     },
 
     {

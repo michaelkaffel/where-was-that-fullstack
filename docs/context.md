@@ -5,7 +5,8 @@ A personal full-stack MERN app for logging and revisiting outdoor places — cam
  
 ## Production URLs
 - **Frontend:** `https://where-was-that.com` (Firebase Hosting, was `where-was-that-place.web.app`)
-- **Backend:** `https://us-central1-where-was-that-490000.cloudfunctions.net/whereWasThatServer`
+- **API (public):** `https://api.where-was-that.com` — `api-proxy` Cloudflare Worker, forwards to the Cloud Function below (since 2026-12-14)
+- **Backend (origin):** `https://us-central1-where-was-that-490000.cloudfunctions.net/whereWasThatServer` — flagged by Google Safe Browsing; browsers should never be sent here directly
 - **GCS bucket:** `where-was-that-images`
 - **GCP project ID:** `where-was-that-490000`
 ## Stack
@@ -18,7 +19,7 @@ A personal full-stack MERN app for logging and revisiting outdoor places — cam
 | Images | Multer (memory storage) → Google Cloud Storage |
 | Maps | Leaflet (react-leaflet) |
 | Email | Resend (transactional) |
-| Hosting | Firebase Hosting (frontend), Google Cloud Functions (backend) |
+| Hosting | Firebase Hosting (frontend), Google Cloud Functions (backend), Cloudflare Worker `api-proxy` in front of the backend at `api.where-was-that.com` |
 | CI/CD | GitHub Actions — `ci` (lint + build) and `deploy` (Firebase + Cloud Functions in parallel) |
  
 > Note: unlike your other current projects (michaelkaffel.com, OCM, Decolonize Healthcare), WWT's frontend uses **React-Bootstrap**, not Tailwind CSS.
@@ -48,7 +49,8 @@ This was a full refactor from scratch against the API contract — old/unneeded 
 - `server/scripts/drop-title-index.js` — one-off migration script; drops the legacy unique index on `Place.title`
 - `client/src/components/CategoryMap.js` — reusable Leaflet map for category pages
 - `client/src/app/shared/baseUrl.js` — API base URL (env-switched)
-- `client/.env` / `.env.production` — API URL per environment
+- `client/.env` / `.env.production` — API URL per environment (production build uses the `REACT_APP_API_URL` GitHub secret: `https://api.where-was-that.com`)
+- `api-proxy/` — Cloudflare Worker for `api.where-was-that.com` (`src/index.js`, `wrangler.toml`, wrangler pinned to 4.173.1, Node 24 via `.nvmrc`); deployed manually with `npm run deploy`
 ## Architecture Quirks Worth Remembering
 - **Cloud Functions pre-parses request bodies**, which breaks `express.json()`/`express.urlencoded()` and, more painfully, breaks `passport-local-mongoose`'s stream-based `authenticate()`. Login was fixed by bypassing Passport's built-in auth: manually fetching the user with `.select('+hash +salt')` and calling the instance method `user.authenticate(password, callback)` directly.
 - **Multipart form fields** get lost the same way — fixed with a `restoreRawBody` helper that reconstructs a Readable stream from `req.rawBody` and reattaches both `file` and `body` to `req`.
@@ -56,6 +58,7 @@ This was a full refactor from scratch against the API contract — old/unneeded 
 - **GCS CORS** handled via a `cors.json` policy applied with `gsutil`.
 Sharp (for image compression) needs the `linux/amd64` binary target since Cloud Functions runs Linux even though local dev is Apple Silicon. Implemented 2026-07-18 — package-lock.json was regenerated with `npm install --os=linux --cpu=x64 --include=optional` to capture both platform binaries; CI's `npm ci` on ubuntu-latest validates this on every push.
 ## Decisions Log
+- **2026-12-14 — API moved behind `api.where-was-that.com`.** Chrome blocked Google login with a "Dangerous site" interstitial: Google Safe Browsing flagged `us-central1-where-was-that-490000.cloudfunctions.net` as phishing. Checked the function first: `/users/auth/google` 302s to the real `accounts.google.com` with our OAuth client, root serves our own page, nothing unexpected in `public/` or routes — almost certainly a false positive from a Google login flow on a shared cloud domain. A Firebase Hosting rewrite wasn't possible because Hosting (`where-was-that-place`) and the function (`where-was-that-490000`) are in different GCP projects, and Hosting only rewrites to its own project. Chose a Cloudflare Worker proxy (`api-proxy/`) since the domain's DNS was already on Cloudflare; it needs no server code changes and is the first piece of the planned Cloudflare move (the redesign's real API takes over the same hostname). Sequenced: deploy Worker → add new OAuth redirect URI (keep old) → update `REACT_APP_API_URL` and `GOOGLE_CALLBACK_URL` secrets → merge PR #44. Lesson: serve APIs, especially auth flows, from our own domain, never a shared `*.cloudfunctions.net` / `*.run.app` URL.
 - **2026-09-14 — Restricted `GET /users/:userId` to admins.** Docs review of `/docs` against the actual route handlers turned up an undocumented route with no ownership or admin check (only `verifyUser`): any authenticated user could fetch any other user's full profile (email, `admin` flag, `googleId`, `hasPassword`) by guessing/enumerating an id. No client code called it. Fixed by adding `verifyAdmin`, matching `DELETE /users/:userId`. Same pass also found `PATCH /users/me`'s actual body shape (`currentPassword`/`newPassword`, plus `firstname`/`lastname` in `allowedFields`) didn't match `api-contract.json`, and that signup uses a plain `User.register()` call with no stream workaround (only login bypasses `passport.authenticate('local')`) — both corrected across the JSON docs.
 - **2026-07-01 — Place titles are not unique.** `title` originally had a global `unique: true` constraint, which silently blocked any two users from ever using the same title anywhere in the app — the likely cause of a POST /places 500 a friend hit. Considered scoping uniqueness per-owner via a compound `{owner, title}` index, but decided against enforcing uniqueness at all; titles can now repeat freely, both across users and within one user's own places. The old `title_1` index was dropped directly against MongoDB Atlas via `server/scripts/drop-title-index.js` (run locally with `MONGODB_URI` from `.env`, before deploying the schema change). The `code: 11000` duplicate-key → 409 handler added to `placeRouter.js` during the earlier debugging session is now dead code for `title` specifically and can be removed or left as a harmless fallback for other future unique indexes.
 - **2026-07-18 — Node runtime bumped to 22; server dependencies patched; image compression shipped.** Node 20 reached EOL (2026-04-30); CI and Cloud Functions both moved to Node 22. `npm audit fix` resolved 21 of 28 vulnerabilities (including a critical Mongoose NoSQL-injection issue); the remaining 7 moderate `uuid` findings are deferred since the only fix path forces a breaking `@google-cloud/storage` downgrade. Image compression via `sharp` (resize to 1600px max width, EXIF auto-rotate, format-specific re-encode) added to `POST /places`, tested locally with portrait/landscape/oversized images; GCS `Cache-Control` (already set to 1yr) confirmed intact on compressed uploads.
