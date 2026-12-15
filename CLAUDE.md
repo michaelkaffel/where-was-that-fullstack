@@ -7,7 +7,8 @@ Guidance for Claude Code when working in this repository.
 **Where Was That** — a full-stack MERN app for logging and revisiting outdoor places (campsites, hikes, overlooks) with photos, notes, map pins, and favorites. Built and maintained solo by Michael, originally as a full-stack bootcamp capstone (supplemented with freeCodeCamp/Codecademy). Doubles as a portfolio piece / business card for his freelance practice, "Down By The River Development."
 
 - **Frontend:** https://where-was-that.com (Firebase Hosting)
-- **Backend:** Cloud Functions gen2 — `whereWasThatServer` (`https://us-central1-where-was-that-490000.cloudfunctions.net/whereWasThatServer`)
+- **API (public):** `https://api.where-was-that.com` — `api-proxy/` Cloudflare Worker that forwards every request to the Cloud Function below (since 2026-12-14, PR #44). Deployed manually: `cd api-proxy && nvm use && npm run deploy`.
+- **Backend (origin):** Cloud Functions gen2 — `whereWasThatServer` (`https://us-central1-where-was-that-490000.cloudfunctions.net/whereWasThatServer`). Google Safe Browsing flagged this hostname as phishing, so never send browsers to it directly; `REACT_APP_API_URL` and `GOOGLE_CALLBACK_URL` point at `api.where-was-that.com`.
 - **GCS bucket:** `where-was-that-images`
 - **GCP project ID:** `where-was-that-490000`
 
@@ -249,3 +250,20 @@ This was a full refactor from scratch against the API contract — old/unneeded 
 
 Full request/response shapes are in `api-contract.json` — but re-verify against the actual route handlers before relying on it for anything touching images or the `title` field, since those parts are stale.
 
+## Left Off At / Where to Pick Up
+
+_Last session: 2026-12-14_
+
+**Safe Browsing flag — fixed and verified (PR #44, merged 2026-12-15).** Chrome blocked Google login: Safe Browsing flagged the `cloudfunctions.net` URL as phishing (function checked, clean; false positive from a login flow on a shared cloud domain). The `api-proxy/` Worker now serves `api.where-was-that.com`; Google login verified working in production. **Remaining:** after a few stable days, remove the old `cloudfunctions.net` callback from the OAuth client (project `wherewasthat-auth`). Details in `docs/context.md` Decisions Log and `docs/todo-backlog.json` (`api-proxy-post-merge`).
+
+**Full redesign — design complete, build not started.** v2 will be built in a new sibling repo (`../where-was-that`), not here. All decisions are in the Claude Doc "Where Was That: redesign exploration" (https://claude.ai/artifact/5MooTguCpP3Mnxm2tmh9q1), to be exported into the new repo as `docs/DESIGN.md`. Summary: TypeScript throughout — one Worker serving a React + Vite app and a Hono API on one origin, D1 via Drizzle, R2 images compressed in the browser, Better Auth with httpOnly cookie sessions, CSS Modules, friends and view-only sharing, custom categories, offline capture with sync and downloadable maps, free tier (50 places, 3 custom categories) with payment seams only, and a per-visitor demo mode. The old `CLOUDFLARE_MIGRATION.md` (phased v1 move to R2/Pages) was deleted: v1 no longer migrates; it stays as-is until v2 launches, then is retired.
+
+**This repo's role until v2 launches:** keep v1 live and deployable (only fixes). Rename the GitHub repo to `where-was-that-v1` before v2 work starts; archive it only at v2 launch (archiving makes it read-only, which would block v1 deploys).
+
+_Previous session: 2026-09-14_
+
+**GCP cost audit — resolved this session.** Investigated why billing showed ~$0.10–0.56/mo with zero active users:
+- Root cause: `gcf-artifacts` Artifact Registry repo in `where-was-that-490000` had accumulated 81 container image versions (1.18GB) since the first deploy in March 2026 — Cloud Functions gen2 never cleans up old build images on its own. 80 were untagged orphans.
+- **Fixed:** deleted all 80 orphaned images (kept only the currently-deployed one), and set a cleanup policy on the repo (`delete-old-untagged`, untagged images older than 2 days auto-delete). Should not recur.
+- **Audited the other 3 GCP projects** (`where-was-that-place`, `wherewasthat-auth`, `where-was-that-mk-react` — a 4th project not previously documented, appears to be a dormant leftover from coursework). Finding: `where-was-that-place` and `where-was-that-mk-react` have billing disabled entirely (can't incur charges regardless of what's in them). `wherewasthat-auth` had billing enabled but nothing billable in it (just holds the Google OAuth Client ID registration) — **unlinked its billing** since it served no purpose.
+- Takeaway for future cost questions: GCS/Firebase Hosting egress were never the issue (both comfortably inside free tier at current traffic) — Artifact Registry buildup was. Worth a periodic check (`gcloud artifacts repositories describe gcf-artifacts --project=where-was-that-490000 --location=us-central1`) if billing creeps again, before assuming it's GCS/hosting-related.
